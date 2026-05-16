@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>オーダー</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --border: #2a2d3a;
+    --accent: #4f9cf9;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --good: #22c55e;
+    --bad: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(white); color: var(white); font-family: 'Courier New', monospace; min-height: 100vh; }
+
+  header { border-bottom: 1px solid var(--border); padding: 14px 24px; }
+  header h1 { font-size: 1.1rem; letter-spacing: .1em; color: var(--accent); }
+
+  .container { max-width: 1000px; margin: 0 auto; padding: 24px; }
+
+  .tabs { display: flex; gap: 0; margin-bottom: 24px; border-bottom: 1px solid var(--border); }
+  .tab { padding: 10px 28px; cursor: pointer; font-size: .85rem; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; transition: all .2s; }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .order-section h2 { font-size: .75rem; letter-spacing: .15em; color: var(--muted); text-transform: uppercase; margin-bottom: 14px; }
+
+  /* オーダーグリッド: ラベル | プルダウン | ステータスバッジ群 */
+  .order-grid {
+    display: grid;
+    grid-template-columns: 80px 1fr auto;
+    gap: 8px 12px;
+    align-items: center;
+    margin-bottom: 20px;
+  }
+
+  .order-label { font-size: .82rem; text-align: right; padding-right: 8px; }
+  .order-label.starter { color: #60a5fa; }
+  .order-label.relief  { color: #a78bfa; }
+  .order-label.closer  { color: #f472b6; }
+  .order-label.bench   { color: var(--muted); }
+
+  select {
+    background: var(white);
+    border: 1px solid var(--border);
+    color: var(--bg);
+    padding: 7px 10px;
+    border-radius: 5px;
+    font-family: inherit;
+    font-size: .82rem;
+    cursor: pointer;
+    outline: none;
+    transition: border-color .2s;
+    width: 100%;
+  }
+  select:focus { border-color: var(--accent); }
+  select option { background: white; }
+
+  /* ステータスバッジ */
+  .stat-badges { display: flex; gap: 5px; align-items: center; }
+  .stat-badge {
+    display: inline-block;
+    min-width: 36px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: .72rem;
+    color: #fff;
+    text-align: center;
+    font-weight: bold;
+    letter-spacing: .03em;
+  }
+  .stat-badge.hidden { visibility: hidden; }
+  /* 数値による背景色 */
+  .badge-s4  { background: #db2777; } /* 80以上: ピンク */
+  .badge-s3  { background: #dc2626; } /* 70-79: 赤 */
+  .badge-s2  { background: #ea580c; } /* 60-69: オレンジ */
+  .badge-s1  { background: #ca8a04; } /* 50-59: 黄 */
+  .badge-s0  { background: #374151; } /* 50未満: グレー */
+
+  .btn { padding: 9px 24px; border-radius: 5px; border: none; cursor: pointer; font-family: inherit; font-size: .85rem; transition: opacity .2s; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:disabled { opacity: .35; cursor: default; }
+  .btn-primary:hover:not(:disabled) { opacity: .85; }
+
+  /* 結果 */
+  #result { display: none; margin-top: 28px; }
+  .result-block { background: var(white); border: 1px solid var(--border); border-radius: 8px; padding: 18px; margin-bottom: 16px; }
+  .result-block h3 { font-size: .75rem; letter-spacing: .12em; color: var(--muted); text-transform: uppercase; margin-bottom: 12px; }
+
+  .player-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 1px solid #1e2130; font-size: .82rem; }
+  .player-row:last-child { border-bottom: none; }
+  .pos-label { color: var(--muted); font-size: .7rem; width: 52px; flex-shrink: 0; }
+  .best-tag { background: white; color: var(--accent); padding: 1px 7px; border-radius: 3px; font-size: .72rem; }
+
+  .summary { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: .82rem; }
+  .a-count-row { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 6px; }
+  .a-count-item { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .a-count-item .lbl { font-size: .68rem; color: var(--muted); }
+  .a-count-item .val { font-size: 1.1rem; font-weight: bold; }
+  .val.ok  { color: var(--good); }
+  .val.ng  { color: var(--bad); }
+
+  .shortage { color: var(--bad); font-size: .78rem; margin-top: 4px; }
+  .shortage.ok { color: var(--good); }
+
+  .total-splits { text-align: center; padding: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+  .total-splits .num { font-size: 2.2rem; color: var(--accent); }
+  .total-splits .lbl { color: var(--muted); font-size: .8rem; margin-top: 4px; }
+
+  .divider { height: 1px; background: var(--border); margin: 20px 0; }
+  .spinner { display: none; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; width: 18px; height: 18px; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* 凡例 */
+  .legend { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: .72rem; color: var(--muted); }
+  .legend-dot { width: 12px; height: 12px; border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<header><h1>オーダー</h1></header>
+
+<div class="container">
+
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('fielder')">野手オーダー</div>
+    <div class="tab"        onclick="switchTab('pitcher')">投手オーダー</div>
+  </div>
+
+  <!-- 凡例 -->
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:#db2777"></div>80以上</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#dc2626"></div>70〜79</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#ea580c"></div>60〜69</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#ca8a04"></div>50〜59</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#374151"></div>50未満</div>
+  </div>
+
+  <!-- 野手タブ -->
+  <div id="tab-fielder" class="order-section">
+    <h2>打順・ベンチ入力</h2>
+    <div class="order-grid" id="fielder-grid"></div>
+  </div>
+
+  <!-- 投手タブ -->
+  <div id="tab-pitcher" class="order-section" style="display:none">
+    <h2>先発・中継・抑え入力</h2>
+    <div class="order-grid" id="pitcher-grid"></div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div style="display:flex;align-items:center;gap:14px">
+    <button class="btn btn-primary" id="analyze-btn" onclick="analyze()">分析する</button>
+    <div class="spinner" id="spinner"></div>
+  </div>
+
+  <!-- 結果 -->
+  <div id="result">
+    <div class="result-block">
+      <h3>野手 最高ステータス</h3>
+      <div id="fielder-result-rows"></div>
+      <div class="summary">
+        <div class="a-count-row" id="f-a-count-row"></div>
+        <div id="fielder-shortage"></div>
+      </div>
+    </div>
+    <div class="result-block">
+      <h3>投手 最高ステータス</h3>
+      <div id="pitcher-result-rows"></div>
+      <div class="summary">
+        <div class="a-count-row" id="p-a-count-row"></div>
+        <div id="pitcher-shortage"></div>
+      </div>
+    </div>
+    <div class="total-splits">
+      <div class="num" id="total-splits-val">0</div>
+      <div class="lbl">合計スピリッツ</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const FIELDER_LABELS = [
+  {label:"1番",    cls:"starter"},{label:"2番",    cls:"starter"},{label:"3番",    cls:"starter"},
+  {label:"4番",    cls:"starter"},{label:"5番",    cls:"starter"},{label:"6番",    cls:"starter"},
+  {label:"7番",    cls:"starter"},{label:"8番",    cls:"starter"},{label:"9番",    cls:"starter"},
+  {label:"ベンチ1",cls:"bench"},  {label:"ベンチ2",cls:"bench"},
+  {label:"ベンチ3",cls:"bench"},  {label:"ベンチ4",cls:"bench"},
+];
+const PITCHER_LABELS = [
+  {label:"先発1",cls:"starter"},{label:"先発2",cls:"starter"},{label:"先発3",cls:"starter"},
+  {label:"先発4",cls:"starter"},{label:"先発5",cls:"starter"},
+  {label:"中継ぎ1",cls:"relief"}, {label:"中継ぎ2",cls:"relief"},
+  {label:"中継ぎ3",cls:"relief"}, {label:"中継ぎ4",cls:"relief"},
+  {label:"抑え", cls:"closer"},
+];
+
+// キー: 選手名 → プレイヤーオブジェクト
+let fielderMap = {};
+let pitcherMap = {};
+
+// ---- タブ切替 ----
+function switchTab(tab) {
+  document.getElementById("tab-fielder").style.display = tab === "fielder" ? "" : "none";
+  document.getElementById("tab-pitcher").style.display = tab === "pitcher" ? "" : "none";
+  document.querySelectorAll(".tab").forEach((el, i) =>
+    el.classList.toggle("active", (i === 0) === (tab === "fielder")));
+}
+
+// ---- 数値→バッジクラス ----
+function badgeClass(v) {
+  if (v === null || v === undefined || v === "") return "badge-s0";
+  if (v >= 80) return "badge-s4";
+  if (v >= 70) return "badge-s3";
+  if (v >= 60) return "badge-s2";
+  if (v >= 50) return "badge-s1";
+  return "badge-s0";
+}
+
+// ---- ステータスバッジHTML生成（野手: ミート/パワー/走力） ----
+function fielderBadgesHtml(p) {
+  if (!p) return `<div class="stat-badges"><span class="stat-badge hidden">--</span><span class="stat-badge hidden">--</span><span class="stat-badge hidden">--</span></div>`;
+  const stats = [
+    {lbl:"ミ", val: p.meat},
+    {lbl:"パ", val: p.power},
+    {lbl:"走", val: p.run},
+  ];
+  return `<div class="stat-badges">` +
+    stats.map(s => `<span class="stat-badge ${badgeClass(s.val)}" title="${s.lbl}:${s.val}">${s.lbl}${s.val}</span>`).join("") +
+    `</div>`;
+}
+
+// ---- ステータスバッジHTML生成（投手: 球威/制球/スタミナ） ----
+function pitcherBadgesHtml(p) {
+  if (!p) return `<div class="stat-badges"><span class="stat-badge hidden">--</span><span class="stat-badge hidden">--</span><span class="stat-badge hidden">--</span></div>`;
+  const stats = [
+    {lbl:"球", val: p.pitching_power},
+    {lbl:"制", val: p.control},
+    {lbl:"ス", val: p.stamina},
+  ];
+  return `<div class="stat-badges">` +
+    stats.map(s => `<span class="stat-badge ${badgeClass(s.val)}" title="${s.lbl}:${s.val}">${s.lbl}${s.val}</span>`).join("") +
+    `</div>`;
+}
+
+// ---- プルダウン生成 ----
+function buildDropdowns(gridId, labels, players, prefix, isFielder) {
+  const grid = document.getElementById(gridId);
+  grid.innerHTML = "";
+
+  labels.forEach((item, i) => {
+    // ラベル
+    const lbl = document.createElement("div");
+    lbl.className = `order-label ${item.cls}`;
+    lbl.textContent = item.label;
+
+    // プルダウン
+    const sel = document.createElement("select");
+    sel.id = `${prefix}-${i}`;
+    sel.innerHTML = `<option value="">-- 選択 --</option>` +
+      players.map(p =>
+        `<option value="${p.name}">${p.name}（${p.year}/${p.series}S:${p.splits},${p.special}）</option>`
+      ).join("");
+    sel.onchange = () => {
+      validateDuplicates(prefix, labels.length);
+      updateBadges(prefix, i, isFielder);
+    };
+
+    // バッジ表示エリア
+    const badgeDiv = document.createElement("div");
+    badgeDiv.id = `${prefix}-badge-${i}`;
+    badgeDiv.innerHTML = isFielder ? fielderBadgesHtml(null) : pitcherBadgesHtml(null);
+
+    grid.appendChild(lbl);
+    grid.appendChild(sel);
+    grid.appendChild(badgeDiv);
+  });
+}
+
+// ---- 選択時にバッジ更新 ----
+function updateBadges(prefix, i, isFielder) {
+  const sel = document.getElementById(`${prefix}-${i}`);
+  const name = sel.value;
+  const p = isFielder ? fielderMap[name] : pitcherMap[name];
+  const badgeDiv = document.getElementById(`${prefix}-badge-${i}`);
+  badgeDiv.innerHTML = isFielder ? fielderBadgesHtml(p || null) : pitcherBadgesHtml(p || null);
+}
+
+// ---- 重複チェック ----
+function validateDuplicates(prefix, count) {
+  const vals = Array.from({length: count}, (_, i) => {
+    const el = document.getElementById(`${prefix}-${i}`);
+    return { el, val: el ? el.value : "" };
+  });
+  vals.forEach(({ el, val }) => {
+    const dup = val && vals.filter(v => v.val === val).length > 1;
+    el.style.borderColor = dup ? "var(--bad)" : "";
+  });
+}
+
+// ---- 値収集 ----
+function collectValues(prefix, count) {
+  return Array.from({length: count}, (_, i) => {
+    const el = document.getElementById(`${prefix}-${i}`);
+    return el ? el.value : "";
+  });
+}
+
+// ---- 分析 ----
+async function analyze() {
+  const fielderNames = collectValues("fielder", FIELDER_LABELS.length);
+  const pitcherNames = collectValues("pitcher", PITCHER_LABELS.length);
+
+  if (fielderNames.some(n => !n)) { alert("野手の全枠を選択してください"); switchTab("fielder"); return; }
+  if (pitcherNames.some(n => !n)) { alert("投手の全枠を選択してください"); switchTab("pitcher"); return; }
+  if (fielderNames.length !== new Set(fielderNames).size) { alert("野手に重複があります"); switchTab("fielder"); return; }
+  if (pitcherNames.length !== new Set(pitcherNames).size) { alert("投手に重複があります"); switchTab("pitcher"); return; }
+
+  document.getElementById("spinner").style.display = "block";
+  document.getElementById("analyze-btn").disabled = true;
+
+  const res = await fetch("/api/analyze", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({fielders: fielderNames, pitchers: pitcherNames}),
+  });
+  const data = await res.json();
+  document.getElementById("spinner").style.display = "none";
+  document.getElementById("analyze-btn").disabled = false;
+
+  if (data.status !== "ok") { alert("エラー: " + data.message); return; }
+  renderResult(data);
+}
+
+// ---- A値 & 型カウント表示（8人以上で緑） ----
+function renderACount(containerId, aCounts, typeCounts, labels, typeLabels) {
+  const el = document.getElementById(containerId);
+
+  // A値カウント行
+  const aRow = labels.map((lbl, i) => {
+    const v = aCounts[i];
+    const cls = v >= 8 ? "ok" : "ng";
+    return `<div class="a-count-item">
+      <span class="lbl">${lbl}のA</span>
+      <span class="val ${cls}">${v}</span>
+    </div>`;
+  }).join("");
+
+  // 一行スペーサー
+  const spacer = `<div style="width:100%;height:8px"></div>`;
+
+  // 型カウント行
+  const typeRow = typeLabels.map((lbl, i) => {
+    const v = typeCounts[i];
+    const cls = v >= 8 ? "ok" : "ng";
+    return `<div class="a-count-item">
+      <span class="lbl">${lbl}型</span>
+      <span class="val ${cls}">${v}</span>
+    </div>`;
+  }).join("");
+
+  el.innerHTML = aRow + spacer + typeRow;
+}
+
+// ---- 不足表示（8人以上で緑） ----
+function renderShortage(containerId, shortage) {
+  const el = document.getElementById(containerId);
+  if (shortage.length === 0) {
+    el.innerHTML = '<div class="shortage ok" style="margin-top:6px">✓ 不足なし</div>';
+  } else {
+    el.innerHTML = shortage.map(s => `<div class="shortage">⚠ ${s}</div>`).join("");
+  }
+}
+
+// ---- 結果描画 ----
+function renderResult(data) {
+  const el = document.getElementById("result");
+  el.style.display = "block";
+  el.scrollIntoView({behavior: "smooth"});
+
+  // 野手
+  document.getElementById("fielder-result-rows").innerHTML =
+    data.fielders.players.map((p, i) => p.error
+      ? `<div class="player-row"><span class="pos-label">${FIELDER_LABELS[i].label}</span><span style="color:var(--bad)">${p.error}</span></div>`
+      : `<div class="player-row">
+           <span class="pos-label">${FIELDER_LABELS[i].label}</span>
+           <span>${p.name}</span>
+           <span><span class="best-tag">${p.best}</span> ${p.max_value}</span>
+         </div>`
+    ).join("");
+
+  renderACount("f-a-count-row",
+    data.fielders.filder_a_count, data.fielders.mipasou_count,
+    ["ミート","パワー","走力"], ["ミート","パワー","走力"]);
+  renderShortage("fielder-shortage", data.fielders.shortage);
+
+  // 投手
+  document.getElementById("pitcher-result-rows").innerHTML =
+    data.pitchers.players.map((p, i) => p.error
+      ? `<div class="player-row"><span class="pos-label">${PITCHER_LABELS[i].label}</span><span style="color:var(--bad)">${p.error}</span></div>`
+      : `<div class="player-row">
+           <span class="pos-label">${PITCHER_LABELS[i].label}</span>
+           <span>${p.name}</span>
+           <span><span class="best-tag">${p.best}</span> ${p.max_value}</span>
+         </div>`
+    ).join("");
+
+  renderACount("p-a-count-row",
+    data.pitchers.pitcher_a_count, data.pitchers.kyuseisuata_count,
+    ["球威","制球","スタミナ"], ["球威","制球","スタミナ"]);
+  renderShortage("pitcher-shortage", data.pitchers.shortage);
+
+  document.getElementById("total-splits-val").textContent =
+    (data.fielders.sum_splits + data.pitchers.sum_splits).toLocaleString();
+}
+
+// ---- 初期ロード ----
+async function init() {
+  const [fr, pr] = await Promise.all([
+    fetch("/api/fielders").then(r => r.json()),
+    fetch("/api/pitchers").then(r => r.json()),
+  ]);
+  fr.fielders.forEach(p => fielderMap[p.name] = p);
+  pr.pitchers.forEach(p => pitcherMap[p.name] = p);
+
+  buildDropdowns("fielder-grid", FIELDER_LABELS, fr.fielders, "fielder", true);
+  buildDropdowns("pitcher-grid", PITCHER_LABELS, pr.pitchers, "pitcher", false);
+}
+
+init();
+</script>
+</body>
+</html>
